@@ -246,14 +246,16 @@ document.addEventListener("change",e=>{
  if(t.id==="scenarioSelect"){
   state.activeScenarioId=t.value;
   const first=state.characters.find(x=>x.scenarioId===t.value);
-  state.activeCharacterId=first?first.id:"";save();render();return;
- }
- if(t.id==="characterSelect"){state.activeCharacterId=t.value;render();return}
- if(t.id==="avatarInput"){handleAvatar(t);return}
- if(t.id==="goldInput"){if(c){c.gold=t.value.replace(/\D/g,"")||"0";t.value=c.gold;save()}return}
- if(t.id==="inventoryInput"){if(c){c.inventory=t.value.split("\n").map(x=>x.trim()).filter(Boolean);save()}return}
- if(t.dataset.field&&c){c[t.dataset.field]=t.value;save();return}
- if(t.dataset.stat!==undefined&&c){
+    if(t.dataset.skill!==undefined&&c){
+   const sk=c.stats[Number(t.dataset.stat)].subskills[Number(t.dataset.skill)];
+   sk[t.dataset.skillfield]=t.dataset.skillfield==="value"?Math.max(-10,Math.min(10,Number(t.value)||0)):t.value;
+   save();return;
+  }
+  if(t.dataset.stat!==undefined&&c){
+   const s=c.stats[Number(t.dataset.stat)];
+   s[t.dataset.statfield]=t.dataset.statfield==="value"?Number(t.value):t.value;
+   save();return;
+  }
   const s=c.stats[Number(t.dataset.stat)];
   s[t.dataset.statfield]=t.dataset.statfield==="value"?Number(t.value):t.value;save();return;
  }
