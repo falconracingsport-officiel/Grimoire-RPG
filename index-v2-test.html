@@ -1,1 +1,376 @@
 
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171421">
+<title>Grimoire RPG V2</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:#171421;color:#f4e9d0;font-family:Arial,sans-serif}
+h1{text-align:center;color:#e9bd69;font-size:26px}
+h2{color:#e9bd69;font-size:19px;margin-top:8px}
+h3{color:#e9bd69;font-size:16px}
+section,.panel{background:#252132;border:1px solid #494052;border-radius:12px;padding:13px;margin:12px 0}
+label{display:block;font-size:13px;color:#d9c9ad;margin:10px 0 5px}
+input,select,textarea{width:100%;padding:11px;border:1px solid #62566d;border-radius:7px;background:#171421;color:#fff;font-size:15px}
+textarea{min-height:65px}
+button{background:#e9bd69;color:#211b28;border:0;border-radius:8px;padding:11px 13px;font-weight:bold;font-size:14px;margin:5px 3px 5px 0}
+button.secondary{background:#51465f;color:#fff}
+button.danger{background:#9e414b;color:white}
+button:active{opacity:.7}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.stat{border:1px solid #554963;border-radius:9px;padding:10px;margin:10px 0}
+.skill{display:grid;grid-template-columns:1fr 75px;gap:7px;margin:6px 0}
+.small{font-size:12px;color:#c5b8d0}
+.avatar{width:110px;height:110px;object-fit:cover;border-radius:50%;border:3px solid #e9bd69;display:block;margin:10px auto}
+hr{border:0;border-top:1px solid #554963;margin:14px 0}
+.hidden{display:none}
+#saveStatus{text-align:center;color:#b9d99b;font-size:12px}
+</style>
+</head>
+<body>
+
+<h1>📖 GRIMOIRE RPG V2</h1>
+<p id="saveStatus">Sauvegarde automatique activée</p>
+
+<section>
+<h2>🗺️ Scénarios</h2>
+<select id="scenarioSelect"></select>
+<button onclick="addScenario()">+ Nouveau scénario</button>
+<button class="secondary" onclick="renameScenario()">Renommer</button>
+<button class="danger" onclick="deleteScenario()">Supprimer le scénario</button>
+</section>
+
+<section>
+<h2>🧙 Personnages</h2>
+<select id="characterSelect"></select>
+<button onclick="addCharacter()">+ Nouveau personnage</button>
+<button class="danger" onclick="deleteCharacter()">Supprimer ce personnage</button>
+</section>
+
+<div id="characterArea"></div>
+
+<section>
+<h2>⚔️ Catalogue personnel des armes</h2>
+<p class="small">Les armes ajoutées ici sont disponibles pour tous tes personnages.</p>
+<div id="weaponList"></div>
+<hr>
+<h3>Ajouter une arme</h3>
+<label>Nom de l'arme</label>
+<input id="newWeaponName" placeholder="Ex. Épée légendaire">
+<label>Catégorie</label>
+<select id="newWeaponCategory">
+<option>Poignard</option><option>Dague</option><option>Rapière</option>
+<option>Arc long</option><option>Arc court</option><option>Arc elfique</option>
+<option>Épée à deux mains</option><option>Épée à une main</option>
+<option>Épée elfique</option><option>Lance</option><option>Masse</option>
+<option>Massue</option><option>Arbalète</option><option>Autre</option>
+</select>
+<div class="row">
+<div><label>Dégâts</label><input id="newWeaponDamage" placeholder="Ex. 1d8"></div>
+<div><label>Bonus / Malus</label><input id="newWeaponBonus" placeholder="Ex. +2"></div>
+</div>
+<label>Type d'arme</label>
+<select id="newWeaponRarity">
+<option>Classique</option><option>Magique</option><option>Légendaire</option><option>Personnalisée</option>
+</select>
+<label>Description</label>
+<textarea id="newWeaponDescription" placeholder="Description, pouvoirs, particularités..."></textarea>
+<button onclick="addWeapon()">Ajouter au catalogue</button>
+</section>
+
+<script>
+const STAT_NAMES=["Force","Constitution","Sagesse","Dextérité","Intelligence","Charisme"];
+const STORAGE_KEY="grimoireRPG_v2";
+
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function blankCharacter(scenarioId){
+ return {
+  id:uid(),scenarioId,name:"",avatar:"",className:"",role:"",rank:"1",
+  initiative:0,speed:0,hp:20,hpmax:20,gold:"0",
+  stats:STAT_NAMES.map(name=>({name,value:0,jsDice:"D20",subskills:[]})),
+  mainWeaponId:"",secondaryWeaponId:"",inventory:[]
+ };
+}
+function defaultState(){
+ const s={id:uid(),name:"Mon premier scénario"};
+ const c=blankCharacter(s.id);
+ return {scenarios:[s],characters:[c],weapons:[],activeScenarioId:s.id,activeCharacterId:c.id};
+}
+function migrateOldData(){
+ try{
+  const old=JSON.parse(localStorage.getItem("grimoireRPG"));
+  if(!old)return null;
+  const s={id:uid(),name:"Scénario importé"};
+  const c=blankCharacter(s.id);
+  c.name=old.character||"Personnage importé";
+  c.avatar=old.avatar||"";
+  c.initiative=old.initiative??0;c.speed=old.speed??0;
+  c.hp=old.hp??20;c.hpmax=old.hpmax??20;
+  c.gold=String(old.gold??0);
+  c.mainWeapon=old.mainWeapon||"Épée";
+  c.mainDamage=old.mainDamage||"1d8";c.mainMod=old.mainMod??0;
+  c.secondary=old.secondary||"Épée";c.secondaryDamage=old.secondaryDamage||"1d6";
+  c.secondaryMod=old.secondaryMod??0;
+  c.inventory=Array.isArray(old.inventory)?old.inventory:[];
+  if(Array.isArray(old.stats)){
+   c.stats=STAT_NAMES.map((name,i)=>{
+    const previous=old.stats[i]||{};
+    return {name,value:previous.value??0,jsDice:"D20",
+     subskills:Array.isArray(previous.subskills)?previous.subskills.slice(0,15):[]};
+   });
+  }
+  return {scenarios:[s],characters:[c],weapons:[],activeScenarioId:s.id,activeCharacterId:c.id};
+ }catch(e){return null}
+}
+let state;
+try{state=JSON.parse(localStorage.getItem(STORAGE_KEY))}catch(e){}
+if(!state||!Array.isArray(state.scenarios)||!Array.isArray(state.characters)){
+ state=migrateOldData()||defaultState();
+ save();
+}
+function save(){
+ try{
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+  document.getElementById("saveStatus").textContent="✓ Sauvegarde automatique effectuée";
+ }catch(e){
+  document.getElementById("saveStatus").textContent="⚠️ Sauvegarde impossible : espace de stockage insuffisant";
+ }
+}
+function currentScenario(){return state.scenarios.find(x=>x.id===state.activeScenarioId)}
+function currentCharacter(){return state.characters.find(x=>x.id===state.activeCharacterId)}
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function render(){
+ if(!currentScenario()&&state.scenarios.length)state.activeScenarioId=state.scenarios[0].id;
+ if(!currentCharacter()){
+  const found=state.characters.find(c=>c.scenarioId===state.activeScenarioId);
+  state.activeCharacterId=found?found.id:"";
+ }
+ const scenario=currentScenario();
+ document.getElementById("scenarioSelect").innerHTML=state.scenarios.map(s=>`<option value="${s.id}" ${s.id===state.activeScenarioId?"selected":""}>${esc(s.name)}</option>`).join("");
+ const chars=state.characters.filter(c=>c.scenarioId===state.activeScenarioId);
+ document.getElementById("characterSelect").innerHTML=chars.map(c=>`<option value="${c.id}" ${c.id===state.activeCharacterId?"selected":""}>${esc(c.name||"Personnage sans nom")}</option>`).join("");
+ document.getElementById("characterArea").innerHTML=currentCharacter()?characterHTML(currentCharacter()):"<section>Crée un personnage pour commencer.</section>";
+ renderWeapons();
+}
+function characterHTML(c){
+ const weaponOptions='<option value="">Aucune arme</option>'+state.weapons.map(w=>`<option value="${w.id}">${esc(w.name)} — ${esc(w.damage||"Dégâts non définis")}</option>`).join("");
+ return `
+ <section>
+ <h2>👤 Profil du personnage</h2>
+ ${c.avatar?`<img class="avatar" src="${c.avatar}" alt="Portrait">`:'<div class="avatar" style="display:grid;place-items:center">👤</div>'}
+ <label>Portrait JPEG</label><input type="file" id="avatarInput" accept="image/jpeg,image/jpg">
+ <label>Nom du personnage</label><input data-field="name" value="${esc(c.name)}" placeholder="Nom du personnage">
+ <div class="row">
+ <div><label>Classe</label><input data-field="className" value="${esc(c.className)}" placeholder="Ex. Rôdeur"></div>
+ <div><label>Rôle</label><input data-field="role" value="${esc(c.role)}" placeholder="Ex. Éclaireur"></div>
+ </div>
+ <label>Rang numérique</label><input data-field="rank" inputmode="numeric" value="${esc(c.rank)}">
+ </section>
+ <section>
+ <h2>❤️ Caractéristiques vitales</h2>
+ <div class="row">
+ <div><label>Points de vie actuels</label><input type="number" data-field="hp" value="${c.hp}"></div>
+ <div><label>Points de vie maximum</label><input type="number" data-field="hpmax" value="${c.hpmax}"></div>
+ <div><label>Initiative</label><input type="number" data-field="initiative" value="${c.initiative}"></div>
+ <div><label>Vitesse</label><input type="number" data-field="speed" value="${c.speed}"></div>
+ </div>
+ <label>Pièces d'or (PO)</label>
+ <div class="row">
+ <input id="goldInput" inputmode="numeric" value="${esc(c.gold)}">
+ <div><button onclick="changeGold(1)">+ 1 PO</button><button onclick="changeGold(-1)">− 1 PO</button></div>
+ </div>
+ <p class="small">Saisie sans plafond artificiel. La quantité est enregistrée sous forme de texte numérique.</p>
+ </section>
+ <section>
+ <h2>📊 Caractéristiques et compétences</h2>
+ ${c.stats.map((s,i)=>`
+ <div class="stat">
+ <h3>${esc(s.name)}</h3>
+ <label>Valeur de caractéristique</label>
+ <input type="number" data-stat="${i}" data-statfield="value" value="${s.value}">
+ <details>
+ <summary style="color:#e9bd69;padding:10px">🎲 JS — Jet de sauvegarde</summary>
+ <label>Dé à utiliser pour ce jet</label>
+ <input data-stat="${i}" data-statfield="jsDice" value="${esc(s.jsDice||"D20")}" placeholder="Ex. D20, D12, D100...">
+ <p class="small">Le jet se fait manuellement sur ton plateau. Cette zone sert uniquement de pense-bête.</p>
+ </details>
+ <hr>
+ <h3>Sous-compétences (${s.subskills.length}/15)</h3>
+ ${s.subskills.map((sk,j)=>`
+ <div class="skill">
+ <input data-stat="${i}" data-skill="${j}" data-skillfield="name" value="${esc(sk.name)}" placeholder="Nom de la compétence">
+ <input type="number" min="-10" max="10" data-stat="${i}" data-skill="${j}" data-skillfield="value" value="${sk.value}">
+ </div>`).join("")}
+ ${s.subskills.length<15?`<button class="secondary" onclick="addSkill(${i})">+ Ajouter une sous-compétence</button>`:"<p class='small'>Maximum de 15 sous-compétences atteint.</p>"}
+ </div>`).join("")}
+ </section>
+ <section>
+ <h2>⚔️ Équipement</h2>
+ <label>Arme principale</label>
+ <select data-field="mainWeaponId">${weaponOptions}</select>
+ <label>Arme secondaire</label>
+ <select data-field="secondaryWeaponId">${weaponOptions}</select>
+ <p class="small">Pour ajouter ou modifier les armes, utilise le catalogue personnel plus bas.</p>
+ <label>Inventaire — un objet par ligne</label>
+ <textarea id="inventoryInput">${esc(c.inventory.join("\\n"))}</textarea>
+ </section>`;
+}
+function renderWeapons(){
+ document.getElementById("weaponList").innerHTML=state.weapons.length?state.weapons.map(w=>`
+ <div class="stat">
+ <label>Nom</label><input data-weapon="${w.id}" data-weaponfield="name" value="${esc(w.name)}">
+ <div class="row">
+ <div><label>Catégorie</label><input data-weapon="${w.id}" data-weaponfield="category" value="${esc(w.category)}"></div>
+ <div><label>Dégâts</label><input data-weapon="${w.id}" data-weaponfield="damage" value="${esc(w.damage)}"></div>
+ </div>
+ <div class="row">
+ <div><label>Bonus / Malus</label><input data-weapon="${w.id}" data-weaponfield="bonus" value="${esc(w.bonus)}"></div>
+ <div><label>Type</label><input data-weapon="${w.id}" data-weaponfield="rarity" value="${esc(w.rarity)}"></div>
+ </div>
+ <label>Description</label><textarea data-weapon="${w.id}" data-weaponfield="description">${esc(w.description)}</textarea>
+ <button class="danger" onclick="deleteWeapon('${w.id}')">Supprimer cette arme</button>
+ </div>`).join(""):"<p class='small'>Ton catalogue est vide. Ajoute ta première arme ci-dessous.</p>";
+ const c=currentCharacter();
+ if(c){
+  ["mainWeaponId","secondaryWeaponId"].forEach(field=>{
+   const el=document.querySelector(`[data-field="${field}"]`);
+   if(el)el.value=c[field]||"";
+  });
+ }
+}
+document.addEventListener("change",e=>{
+ const t=e.target,c=currentCharacter();
+ if(t.id==="scenarioSelect"){
+  state.activeScenarioId=t.value;
+  const first=state.characters.find(x=>x.scenarioId===t.value);
+  state.activeCharacterId=first?first.id:"";save();render();return;
+ }
+ if(t.id==="characterSelect"){state.activeCharacterId=t.value;render();return}
+ if(t.id==="avatarInput"){handleAvatar(t);return}
+ if(t.id==="goldInput"){if(c){c.gold=t.value.replace(/\D/g,"")||"0";t.value=c.gold;save()}return}
+ if(t.id==="inventoryInput"){if(c){c.inventory=t.value.split("\n").map(x=>x.trim()).filter(Boolean);save()}return}
+ if(t.dataset.field&&c){c[t.dataset.field]=t.value;save();return}
+ if(t.dataset.stat!==undefined&&c){
+  const s=c.stats[Number(t.dataset.stat)];
+  s[t.dataset.statfield]=t.dataset.statfield==="value"?Number(t.value):t.value;save();return;
+ }
+ if(t.dataset.skill!==undefined&&c){
+  const sk=c.stats[Number(t.dataset.stat)].subskills[Number(t.dataset.skill)];
+  sk[t.dataset.skillfield]=t.dataset.skillfield==="value"?Math.max(-10,Math.min(10,Number(t.value))):t.value;save();return;
+ }
+ if(t.dataset.weapon&&t.dataset.weaponfield){
+  const w=state.weapons.find(x=>x.id===t.dataset.weapon);
+  if(w){w[t.dataset.weaponfield]=t.value;save()}
+ }
+});
+document.addEventListener("input",e=>{
+ const t=e.target,c=currentCharacter();
+ if(t.id==="goldInput"&&c){c.gold=t.value.replace(/\D/g,"");save();return}
+ if(t.dataset.field&&c){c[t.dataset.field]=t.value;save();return}
+ if(t.dataset.stat!==undefined&&c){
+  c.stats[Number(t.dataset.stat)][t.dataset.statfield]=t.dataset.statfield==="value"?Number(t.value):t.value;save();return;
+ }
+ if(t.dataset.skill!==undefined&&c){
+  const sk=c.stats[Number(t.dataset.stat)].subskills[Number(t.dataset.skill)];
+  sk[t.dataset.skillfield]=t.dataset.skillfield==="value"?Math.max(-10,Math.min(10,Number(t.value))):t.value;save();return;
+ }
+ if(t.dataset.weapon&&t.dataset.weaponfield){
+  const w=state.weapons.find(x=>x.id===t.dataset.weapon);
+  if(w){w[t.dataset.weaponfield]=t.value;save()}
+ }
+});
+function addScenario(){
+ const name=prompt("Nom du nouveau scénario :");
+ if(!name||!name.trim())return;
+ const s={id:uid(),name:name.trim()};
+ state.scenarios.push(s);state.activeScenarioId=s.id;state.activeCharacterId="";
+ save();render();
+}
+function renameScenario(){
+ const s=currentScenario();if(!s)return;
+ const name=prompt("Nouveau nom :",s.name);
+ if(name&&name.trim()){s.name=name.trim();save();render()}
+}
+function deleteScenario(){
+ const s=currentScenario();if(!s)return;
+ if(state.scenarios.length===1){alert("Tu dois conserver au moins un scénario.");return}
+ if(!confirm("Supprimer ce scénario et tous ses personnages ?"))return;
+ state.characters=state.characters.filter(c=>c.scenarioId!==s.id);
+ state.scenarios=state.scenarios.filter(x=>x.id!==s.id);
+ state.activeScenarioId=state.scenarios[0].id;
+ state.activeCharacterId=state.characters.find(c=>c.scenarioId===state.activeScenarioId)?.id||"";
+ save();render();
+}
+function addCharacter(){
+ const c=blankCharacter(state.activeScenarioId);
+ state.characters.push(c);state.activeCharacterId=c.id;save();render();
+}
+function deleteCharacter(){
+ const c=currentCharacter();if(!c)return;
+ if(!confirm("Supprimer définitivement ce personnage ?"))return;
+ state.characters=state.characters.filter(x=>x.id!==c.id);
+ const next=state.characters.find(x=>x.scenarioId===state.activeScenarioId);
+ state.activeCharacterId=next?next.id:"";save();render();
+}
+function addSkill(i){
+ const c=currentCharacter();if(!c)return;
+ if(c.stats[i].subskills.length>=15)return;
+ c.stats[i].subskills.push({name:"",value:0});save();render();
+}
+function changeGold(amount){
+ const c=currentCharacter();if(!c)return;
+ try{
+  let value=BigInt(c.gold||"0")+BigInt(amount);
+  if(value<0n)value=0n;
+  c.gold=value.toString();save();render();
+ }catch(e){alert("Valeur de pièces d'or invalide.")}
+}
+async function handleAvatar(input){
+ const c=currentCharacter(),file=input.files[0];if(!c||!file)return;
+ if(!file.type.startsWith("image/")){alert("Choisis une image.");return}
+ try{
+  const url=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(reader.result);
+   reader.onerror=reject;reader.readAsDataURL(file);
+  });
+  const img=await new Promise((resolve,reject)=>{
+   const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=url;
+  });
+  const canvas=document.createElement("canvas");
+  const scale=Math.min(1,512/Math.max(img.width,img.height));
+  canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);
+  canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+  c.avatar=canvas.toDataURL("image/jpeg",.72);save();render();
+ }catch(e){alert("Impossible de charger cette image.")}
+}
+function addWeapon(){
+ const name=document.getElementById("newWeaponName").value.trim();
+ if(!name){alert("Indique le nom de l'arme.");return}
+ state.weapons.push({
+  id:uid(),name,category:document.getElementById("newWeaponCategory").value,
+  damage:document.getElementById("newWeaponDamage").value,
+  bonus:document.getElementById("newWeaponBonus").value,
+  rarity:document.getElementById("newWeaponRarity").value,
+  description:document.getElementById("newWeaponDescription").value
+ });
+ ["newWeaponName","newWeaponDamage","newWeaponBonus","newWeaponDescription"].forEach(id=>document.getElementById(id).value="");
+ save();render();
+}
+function deleteWeapon(id){
+ if(!confirm("Supprimer cette arme du catalogue ?"))return;
+ state.weapons=state.weapons.filter(w=>w.id!==id);
+ state.characters.forEach(c=>{
+  if(c.mainWeaponId===id)c.mainWeaponId="";
+  if(c.secondaryWeaponId===id)c.secondaryWeaponId="";
+ });
+ save();render();
+}
+render();
+</script>
+</body>
+</html>
+
