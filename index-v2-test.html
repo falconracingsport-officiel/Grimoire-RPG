@@ -202,7 +202,7 @@ function characterHTML(c){
  ${s.subskills.map((sk,j)=>`
  <div class="skill">
  <input data-stat="${i}" data-skill="${j}" data-skillfield="name" value="${esc(sk.name)}" placeholder="Nom de la compétence">
- <input type="number" min="-10" max="10" data-stat="${i}" data-skill="${j}" data-skillfield="value" value="${sk.value}">
+ <input type="text" inputmode="numeric" data-stat="${i}" data-skill="${j}" data-skillfield="value" value="${Number(sk.value)>0?"+":""}${esc(sk.value)}">
  </div>`).join("")}
  ${s.subskills.length<15?`<button class="secondary" onclick="addSkill(${i})">+ Ajouter une sous-compétence</button>`:"<p class='small'>Maximum de 15 sous-compétences atteint.</p>"}
  </div>`).join("")}
