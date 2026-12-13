@@ -270,7 +270,12 @@ document.addEventListener("input",e=>{
  const t=e.target,c=currentCharacter();
  if(t.id==="goldInput"&&c){c.gold=t.value.replace(/\D/g,"");save();return}
  if(t.dataset.field&&c){c[t.dataset.field]=t.value;save();return}
- if(t.dataset.stat!==undefined&&c){
+ if(t.dataset.skill!==undefined&&c){
+ const sk=c.stats[Number(t.dataset.stat)].subskills[Number(t.dataset.skill)];
+ sk[t.dataset.skillfield]=t.value;
+ save();
+ return;
+ }if(t.dataset.stat!==undefined&&c){
   c.stats[Number(t.dataset.stat)][t.dataset.statfield]=t.dataset.statfield==="value"?Number(t.value):t.value;save();return;
  }
  if(t.dataset.skill!==undefined&&c){
